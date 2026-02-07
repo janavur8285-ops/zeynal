@@ -1,0 +1,819 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NeuralCanvas AI - Генератор Изображений</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #0a0a0f;
+            color: #ffffff;
+            overflow-x: hidden;
+        }
+
+        .bg-mesh {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            background: 
+                radial-gradient(circle at 20% 50%, rgba(120, 119, 198, 0.3) 0%, transparent 50%),
+                radial-gradient(circle at 80% 80%, rgba(255, 119, 198, 0.3) 0%, transparent 50%),
+                radial-gradient(circle at 40% 20%, rgba(120, 219, 255, 0.2) 0%, transparent 50%);
+            animation: meshMove 20s ease-in-out infinite;
+        }
+
+        @keyframes meshMove {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            33% { transform: translate(30px, -30px) scale(1.1); }
+            66% { transform: translate(-20px, 20px) scale(0.9); }
+        }
+
+        .noise {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0.03;
+            z-index: -1;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+        }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .glass-strong {
+            background: rgba(20, 20, 30, 0.6);
+            backdrop-filter: blur(30px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+
+        .input-glow:focus {
+            box-shadow: 0 0 30px rgba(139, 92, 246, 0.5);
+            border-color: rgba(139, 92, 246, 0.8);
+        }
+
+        .generating-pulse {
+            animation: pulse-glow 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse-glow {
+            0%, 100% { box-shadow: 0 0 20px rgba(139, 92, 246, 0.5); }
+            50% { box-shadow: 0 0 40px rgba(139, 92, 246, 0.8), 0 0 60px rgba(236, 72, 153, 0.4); }
+        }
+
+        .progress-fill {
+            background: linear-gradient(90deg, #8b5cf6, #ec4899, #8b5cf6);
+            background-size: 200% 100%;
+            animation: gradient-flow 2s linear infinite;
+        }
+
+        @keyframes gradient-flow {
+            0% { background-position: 100% 0; }
+            100% { background-position: -100% 0; }
+        }
+
+        .image-reveal {
+            animation: reveal 0.8s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+            opacity: 0;
+            transform: scale(0.9);
+        }
+
+        @keyframes reveal {
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        #particles {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0a0a0f;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(139, 92, 246, 0.5);
+            border-radius: 4px;
+        }
+
+        .loading-dots span {
+            animation: dots 1.4s infinite ease-in-out both;
+        }
+        .loading-dots span:nth-child(1) { animation-delay: -0.32s; }
+        .loading-dots span:nth-child(2) { animation-delay: -0.16s; }
+
+        @keyframes dots {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+
+        .neural-grid {
+            background-image: 
+                linear-gradient(rgba(139, 92, 246, 0.1) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(139, 92, 246, 0.1) 1px, transparent 1px);
+            background-size: 40px 40px;
+            animation: gridMove 20s linear infinite;
+        }
+
+        @keyframes gridMove {
+            0% { transform: translate(0, 0); }
+            100% { transform: translate(40px, 40px); }
+        }
+
+        .style-btn.active {
+            background: linear-gradient(135deg, #8b5cf6, #ec4899);
+            border-color: transparent;
+            transform: scale(1.05);
+        }
+
+        .glitch {
+            position: relative;
+            animation: glitch-skew 1s infinite;
+        }
+        
+        @keyframes glitch-skew {
+            0% { transform: skew(0deg); }
+            20% { transform: skew(-2deg); }
+            40% { transform: skew(2deg); }
+            60% { transform: skew(0deg); }
+            100% { transform: skew(0deg); }
+        }
+
+        .error-shake {
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+
+        .api-status {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 50;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+
+        .api-status.checking {
+            background: rgba(234, 179, 8, 0.2);
+            border: 1px solid rgba(234, 179, 8, 0.5);
+            color: #eab308;
+        }
+
+        .api-status.online {
+            background: rgba(34, 197, 94, 0.2);
+            border: 1px solid rgba(34, 197, 94, 0.5);
+            color: #22c55e;
+        }
+
+        .api-status.offline {
+            background: rgba(239, 68, 68, 0.2);
+            border: 1px solid rgba(239, 68, 68, 0.5);
+            color: #ef4444;
+        }
+    </style>
+</head>
+<body class="min-h-screen relative">
+
+    <div class="bg-mesh"></div>
+    <div class="noise"></div>
+    <canvas id="particles"></canvas>
+
+    <!-- API Status Indicator -->
+    <div id="apiStatus" class="api-status checking">
+        Проверка API...
+    </div>
+
+    <div class="relative z-10 container mx-auto px-4 py-8 max-w-6xl">
+        
+        <header class="text-center mb-12 pt-8">
+            <div class="inline-block mb-4 px-4 py-1 rounded-full glass text-xs font-mono text-purple-300 tracking-wider uppercase">
+                AI Image Generation v2.1
+            </div>
+            <h1 class="text-6xl md:text-8xl font-bold mb-4 tracking-tighter glitch bg-clip-text text-transparent bg-gradient-to-r from-purple-400 via-pink-500 to-purple-400">
+                NeuralCanvas
+            </h1>
+            <p class="text-gray-400 text-lg md:text-xl max-w-2xl mx-auto leading-relaxed">
+                Превращайте текстовые описания в потрясающие изображения с помощью искусственного интеллекта
+            </p>
+        </header>
+
+        <div class="grid lg:grid-cols-3 gap-8">
+            
+            <div class="lg:col-span-1 space-y-6">
+                
+                <div class="glass-strong rounded-2xl p-6 space-y-4">
+                    <label class="block text-sm font-medium text-gray-300 mb-2">Описание изображения</label>
+                    <textarea 
+                        id="promptInput" 
+                        rows="4" 
+                        class="w-full bg-black/30 border border-white/10 rounded-xl p-4 text-white placeholder-gray-500 focus:outline-none input-glow transition-all resize-none font-mono text-sm"
+                        placeholder="Опишите, что хотите создать... Например: 'Киберпанк город в дождь, неоновые огни'"
+                    ></textarea>
+                    
+                    <div class="space-y-2">
+                        <label class="block text-xs font-medium text-gray-400 uppercase tracking-wider">Стиль</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button class="style-btn active px-3 py-2 rounded-lg border border-white/10 text-xs transition-all hover:border-purple-500/50" data-style="realistic">Реализм</button>
+                            <button class="style-btn px-3 py-2 rounded-lg border border-white/10 text-xs transition-all hover:border-purple-500/50" data-style="anime">Аниме</button>
+                            <button class="style-btn px-3 py-2 rounded-lg border border-white/10 text-xs transition-all hover:border-purple-500/50" data-style="digital">Digital Art</button>
+                            <button class="style-btn px-3 py-2 rounded-lg border border-white/10 text-xs transition-all hover:border-purple-500/50" data-style="oil">Масло</button>
+                            <button class="style-btn px-3 py-2 rounded-lg border border-white/10 text-xs transition-all hover:border-purple-500/50" data-style="3d">3D Рендер</button>
+                            <button class="style-btn px-3 py-2 rounded-lg border border-white/10 text-xs transition-all hover:border-purple-500/50" data-style="sketch">Эскиз</button>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="block text-xs font-medium text-gray-400 uppercase tracking-wider">Соотношение сторон</label>
+                        <div class="flex gap-2">
+                            <button class="ratio-btn flex-1 py-2 rounded-lg border border-purple-500/50 bg-purple-500/20 text-xs transition-all" data-ratio="1:1">1:1</button>
+                            <button class="ratio-btn flex-1 py-2 rounded-lg border border-white/10 text-xs transition-all hover:border-purple-500/50" data-ratio="16:9">16:9</button>
+                            <button class="ratio-btn flex-1 py-2 rounded-lg border border-white/10 text-xs transition-all hover:border-purple-500/50" data-ratio="9:16">9:16</button>
+                        </div>
+                    </div>
+
+                    <button 
+                        id="generateBtn" 
+                        class="w-full py-4 rounded-xl bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-bold text-lg transition-all transform hover:scale-[1.02] active:scale-[0.98] shadow-lg shadow-purple-500/25 flex items-center justify-center gap-2 group disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                        <svg class="w-5 h-5 group-hover:rotate-12 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                        </svg>
+                        <span id="btnText">Сгенерировать</span>
+                    </button>
+                    
+                    <div id="errorMessage" class="hidden text-red-400 text-xs text-center mt-2"></div>
+                </div>
+
+                <div class="glass rounded-2xl p-6">
+                    <h3 class="text-sm font-medium text-gray-300 mb-4 flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        История генераций
+                    </h3>
+                    <div id="historyList" class="space-y-3 max-h-64 overflow-y-auto">
+                        <div class="text-gray-500 text-xs text-center py-4">История пуста</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="lg:col-span-2">
+                <div class="glass-strong rounded-2xl p-1 h-full min-h-[600px] relative overflow-hidden">
+                    
+                    <div id="emptyState" class="absolute inset-0 flex flex-col items-center justify-center text-center p-8 neural-grid">
+                        <div class="w-24 h-24 mb-6 rounded-2xl bg-gradient-to-br from-purple-500/20 to-pink-500/20 flex items-center justify-center border border-white/10">
+                            <svg class="w-12 h-12 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                            </svg>
+                        </div>
+                        <h3 class="text-xl font-semibold text-gray-300 mb-2">Готовы создать?</h3>
+                        <p class="text-gray-500 max-w-md">Введите описание слева и нажмите кнопку генерации</p>
+                    </div>
+
+                    <div id="loadingState" class="hidden absolute inset-0 flex flex-col items-center justify-center bg-black/40 backdrop-blur-sm">
+                        <div class="w-full max-w-md px-8">
+                            <div class="flex items-center justify-between mb-4">
+                                <span class="text-sm font-mono text-purple-300">ГЕНЕРАЦИЯ</span>
+                                <span id="progressPercent" class="text-sm font-mono text-purple-300">0%</span>
+                            </div>
+                            <div class="h-2 bg-white/10 rounded-full overflow-hidden mb-6">
+                                <div id="progressBar" class="h-full progress-fill w-0 transition-all duration-300"></div>
+                            </div>
+                            <div class="text-center space-y-2">
+                                <div class="loading-dots flex justify-center gap-1">
+                                    <span class="w-2 h-2 bg-purple-500 rounded-full"></span>
+                                    <span class="w-2 h-2 bg-purple-500 rounded-full"></span>
+                                    <span class="w-2 h-2 bg-purple-500 rounded-full"></span>
+                                </div>
+                                <p id="loadingText" class="text-gray-400 text-sm font-mono">Инициализация...</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="resultState" class="hidden h-full flex flex-col">
+                        <div class="flex-1 relative overflow-hidden rounded-xl bg-black/20 m-4 flex items-center justify-center">
+                            <img id="resultImage" src="" alt="Generated" class="max-w-full max-h-full object-contain image-reveal shadow-2xl" onerror="handleImageError()">
+                            
+                            <div class="absolute inset-0 bg-black/60 opacity-0 hover:opacity-100 transition-opacity flex items-center justify-center gap-4 backdrop-blur-sm">
+                                <button onclick="downloadImage()" class="px-6 py-3 rounded-full bg-white text-black font-semibold hover:scale-105 transition-transform flex items-center gap-2">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                                    </svg>
+                                    Скачать
+                                </button>
+                                <button onclick="regenerate()" class="px-6 py-3 rounded-full bg-purple-600 text-white font-semibold hover:scale-105 transition-transform flex items-center gap-2">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                                    </svg>
+                                    Повторить
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div class="px-6 pb-6">
+                            <div class="flex items-start justify-between">
+                                <div>
+                                    <p class="text-xs text-gray-500 uppercase tracking-wider mb-1">Промпт</p>
+                                    <p id="resultPrompt" class="text-sm text-gray-300 line-clamp-2"></p>
+                                </div>
+                                <div class="flex gap-2 ml-4">
+                                    <span id="resultStyle" class="px-3 py-1 rounded-full bg-purple-500/20 text-purple-300 text-xs border border-purple-500/30"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-16 grid md:grid-cols-3 gap-6">
+            <div class="glass rounded-2xl p-6 hover:bg-white/5 transition-colors">
+                <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-500/20 to-purple-500/20 flex items-center justify-center mb-4 border border-white/10">
+                    <svg class="w-6 h-6 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                    </svg>
+                </div>
+                <h3 class="text-lg font-semibold mb-2">Мгновенная генерация</h3>
+                <p class="text-gray-400 text-sm">Создавайте изображения за считанные секунды</p>
+            </div>
+            
+            <div class="glass rounded-2xl p-6 hover:bg-white/5 transition-colors">
+                <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-purple-500/20 to-pink-500/20 flex items-center justify-center mb-4 border border-white/10">
+                    <svg class="w-6 h-6 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path>
+                    </svg>
+                </div>
+                <h3 class="text-lg font-semibold mb-2">Гибкие настройки</h3>
+                <p class="text-gray-400 text-sm">Выбирайте стили и соотношения сторон</p>
+            </div>
+            
+            <div class="glass rounded-2xl p-6 hover:bg-white/5 transition-colors">
+                <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-pink-500/20 to-red-500/20 flex items-center justify-center mb-4 border border-white/10">
+                    <svg class="w-6 h-6 text-pink-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                    </svg>
+                </div>
+                <h3 class="text-lg font-semibold mb-2">Высокое качество</h3>
+                <p class="text-gray-400 text-sm">Детализированные изображения</p>
+            </div>
+        </div>
+
+        <footer class="mt-16 text-center text-gray-600 text-sm pb-8">
+            <p>NeuralCanvas AI © 2024 — Работает на Pollinations AI</p>
+        </footer>
+    </div>
+
+    <script>
+        // Particle System
+        const canvas = document.getElementById('particles');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+        
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+
+        class Particle {
+            constructor() {
+                this.x = Math.random() * canvas.width;
+                this.y = Math.random() * canvas.height;
+                this.size = Math.random() * 2;
+                this.speedX = (Math.random() - 0.5) * 0.5;
+                this.speedY = (Math.random() - 0.5) * 0.5;
+                this.opacity = Math.random() * 0.5;
+            }
+            
+            update() {
+                this.x += this.speedX;
+                this.y += this.speedY;
+                
+                if (this.x > canvas.width) this.x = 0;
+                if (this.x < 0) this.x = canvas.width;
+                if (this.y > canvas.height) this.y = 0;
+                if (this.y < 0) this.y = canvas.height;
+            }
+            
+            draw() {
+                ctx.fillStyle = `rgba(139, 92, 246, ${this.opacity})`;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function initParticles() {
+            particles = [];
+            for (let i = 0; i < 50; i++) {
+                particles.push(new Particle());
+            }
+        }
+        initParticles();
+
+        function animateParticles() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            particles.forEach(p => {
+                p.update();
+                p.draw();
+            });
+            
+            particles.forEach((p1, i) => {
+                particles.slice(i + 1).forEach(p2 => {
+                    const dx = p1.x - p2.x;
+                    const dy = p1.y - p2.y;
+                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    
+                    if (distance < 150) {
+                        ctx.beginPath();
+                        ctx.strokeStyle = `rgba(139, 92, 246, ${0.1 * (1 - distance/150)})`;
+                        ctx.lineWidth = 0.5;
+                        ctx.moveTo(p1.x, p1.y);
+                        ctx.lineTo(p2.x, p2.y);
+                        ctx.stroke();
+                    }
+                });
+            });
+            
+            requestAnimationFrame(animateParticles);
+        }
+        animateParticles();
+
+        // Application State
+        let currentStyle = 'realistic';
+        let currentRatio = '1:1';
+        let generationHistory = [];
+        let isGenerating = false;
+
+        // Check API Status on load
+        checkAPIStatus();
+
+        async function checkAPIStatus() {
+            const statusEl = document.getElementById('apiStatus');
+            statusEl.className = 'api-status checking';
+            statusEl.textContent = 'Проверка API...';
+            
+            try {
+                // Test with a simple request
+                const testImg = new Image();
+                const testUrl = `https://image.pollinations.ai/prompt/test?width=100&height=100&nologo=true&seed=1`;
+                
+                testImg.onload = () => {
+                    statusEl.className = 'api-status online';
+                    statusEl.textContent = 'API Online';
+                };
+                
+                testImg.onerror = () => {
+                    statusEl.className = 'api-status offline';
+                    statusEl.textContent = 'API Offline - Проверьте VPN';
+                };
+                
+                testImg.src = testUrl;
+                
+                // Timeout fallback
+                setTimeout(() => {
+                    if (statusEl.classList.contains('checking')) {
+                        statusEl.className = 'api-status online';
+                        statusEl.textContent = 'API Ready';
+                    }
+                }, 3000);
+                
+            } catch (e) {
+                statusEl.className = 'api-status offline';
+                statusEl.textContent = 'API Error';
+            }
+        }
+
+        // Style Selection
+        document.querySelectorAll('.style-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.style-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                currentStyle = btn.dataset.style;
+            });
+        });
+
+        // Ratio Selection
+        document.querySelectorAll('.ratio-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.ratio-btn').forEach(b => {
+                    b.classList.remove('bg-purple-500/20', 'border-purple-500/50');
+                    b.classList.add('border-white/10');
+                });
+                btn.classList.remove('border-white/10');
+                btn.classList.add('bg-purple-500/20', 'border-purple-500/50');
+                currentRatio = btn.dataset.ratio;
+            });
+        });
+
+        // Generate Function
+        document.getElementById('generateBtn').addEventListener('click', generateImage);
+
+        async function generateImage() {
+            if (isGenerating) return;
+            
+            const prompt = document.getElementById('promptInput').value.trim();
+            const errorEl = document.getElementById('errorMessage');
+            
+            if (!prompt) {
+                errorEl.textContent = 'Введите описание изображения';
+                errorEl.classList.remove('hidden');
+                document.getElementById('promptInput').classList.add('error-shake');
+                setTimeout(() => {
+                    document.getElementById('promptInput').classList.remove('error-shake');
+                }, 500);
+                return;
+            }
+            
+            errorEl.classList.add('hidden');
+            isGenerating = true;
+            
+            const btn = document.getElementById('generateBtn');
+            const btnText = document.getElementById('btnText');
+            btn.disabled = true;
+            btnText.textContent = 'Генерация...';
+
+            // UI States
+            document.getElementById('emptyState').classList.add('hidden');
+            document.getElementById('resultState').classList.add('hidden');
+            document.getElementById('loadingState').classList.remove('hidden');
+            
+            const loadingTexts = [
+                "Подключение к нейросети...",
+                "Анализ промпта...",
+                "Генерация изображения...",
+                "Обработка пикселей...",
+                "Финальная рендеринг..."
+            ];
+            
+            let progress = 0;
+            const progressBar = document.getElementById('progressBar');
+            const progressPercent = document.getElementById('progressPercent');
+            const loadingText = document.getElementById('loadingText');
+            
+            const interval = setInterval(() => {
+                progress += Math.random() * 12;
+                if (progress > 95) progress = 95;
+                
+                progressBar.style.width = progress + '%';
+                progressPercent.textContent = Math.floor(progress) + '%';
+                
+                const textIndex = Math.min(Math.floor((progress / 100) * loadingTexts.length), loadingTexts.length - 1);
+                loadingText.textContent = loadingTexts[textIndex];
+                
+            }, 600);
+
+            try {
+                // Prepare dimensions based on ratio
+                let width = 1024, height = 1024;
+                if (currentRatio === '16:9') { width = 1024; height = 576; }
+                else if (currentRatio === '9:16') { width = 576; height = 1024; }
+
+                // Style modifiers
+                const styleModifiers = {
+                    'realistic': 'photorealistic, 8k, highly detailed, professional photography',
+                    'anime': 'anime style, manga art, japanese animation, vibrant colors',
+                    'digital': 'digital art, concept art, trending on artstation, masterpiece',
+                    'oil': 'oil painting, classical art, canvas texture, museum quality',
+                    '3d': '3d render, octane render, blender, cinema4d, unreal engine',
+                    'sketch': 'pencil sketch, hand drawn, detailed lines, monochrome'
+                };
+                
+                const fullPrompt = prompt + ', ' + styleModifiers[currentStyle];
+                const encodedPrompt = encodeURIComponent(fullPrompt);
+                
+                // Add cache-busting and CORS-friendly parameters
+                const seed = Date.now();
+                const imageUrl = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=${width}&height=${height}&seed=${seed}&nologo=true&enhance=true&cached=false`;
+                
+                // Preload image to ensure it's generated
+                await preloadImage(imageUrl);
+                
+                clearInterval(interval);
+                progressBar.style.width = '100%';
+                progressPercent.textContent = '100%';
+                
+                setTimeout(() => {
+                    showResult(prompt, imageUrl, width, height);
+                }, 500);
+                
+            } catch (error) {
+                clearInterval(interval);
+                handleGenerationError(error);
+            }
+        }
+
+        function preloadImage(url) {
+            return new Promise((resolve, reject) => {
+                const img = new Image();
+                img.crossOrigin = "anonymous";
+                
+                const timeout = setTimeout(() => {
+                    reject(new Error('Timeout'));
+                }, 30000); // 30 second timeout
+                
+                img.onload = () => {
+                    clearTimeout(timeout);
+                    resolve(img);
+                };
+                
+                img.onerror = () => {
+                    clearTimeout(timeout);
+                    reject(new Error('Failed to load image'));
+                };
+                
+                img.src = url;
+            });
+        }
+
+        function showResult(prompt, imageUrl, width, height) {
+            document.getElementById('loadingState').classList.add('hidden');
+            document.getElementById('resultState').classList.remove('hidden');
+            
+            const img = document.getElementById('resultImage');
+            img.src = imageUrl;
+            img.dataset.width = width;
+            img.dataset.height = height;
+            
+            document.getElementById('resultPrompt').textContent = prompt;
+            document.getElementById('resultStyle').textContent = currentStyle.toUpperCase();
+            
+            // Reset button
+            isGenerating = false;
+            document.getElementById('generateBtn').disabled = false;
+            document.getElementById('btnText').textContent = 'Сгенерировать';
+            
+            // Add to history
+            addToHistory(prompt, imageUrl);
+            
+            // Update API status
+            document.getElementById('apiStatus').className = 'api-status online';
+            document.getElementById('apiStatus').textContent = 'API Online';
+        }
+
+        function handleGenerationError(error) {
+            console.error('Generation error:', error);
+            
+            document.getElementById('loadingState').classList.add('hidden');
+            document.getElementById('emptyState').classList.remove('hidden');
+            
+            const errorEl = document.getElementById('errorMessage');
+            errorEl.textContent = 'Ошибка генерации. Попробуйте VPN или обновите страницу.';
+            errorEl.classList.remove('hidden');
+            
+            isGenerating = false;
+            document.getElementById('generateBtn').disabled = false;
+            document.getElementById('btnText').textContent = 'Повторить';
+            
+            document.getElementById('apiStatus').className = 'api-status offline';
+            document.getElementById('apiStatus').textContent = 'API Error';
+        }
+
+        function handleImageError() {
+            const img = document.getElementById('resultImage');
+            if (img.src && !img.src.includes('placeholder')) {
+                console.error('Image failed to load');
+                // Try to reload once
+                setTimeout(() => {
+                    img.src = img.src + '&retry=1';
+                }, 1000);
+            }
+        }
+
+        function addToHistory(prompt, imageUrl) {
+            const historyItem = { 
+                prompt, 
+                imageUrl, 
+                style: currentStyle, 
+                time: new Date(),
+                ratio: currentRatio
+            };
+            generationHistory.unshift(historyItem);
+            if (generationHistory.length > 10) generationHistory.pop();
+            updateHistoryUI();
+        }
+
+        function updateHistoryUI() {
+            const container = document.getElementById('historyList');
+            if (generationHistory.length === 0) {
+                container.innerHTML = '<div class="text-gray-500 text-xs text-center py-4">История пуста</div>';
+                return;
+            }
+            
+            container.innerHTML = generationHistory.map((item, index) => `
+                <div class="flex gap-3 p-2 rounded-lg hover:bg-white/5 cursor-pointer transition-colors group" onclick="loadFromHistory(${index})">
+                    <div class="w-12 h-12 rounded-lg bg-gray-800 overflow-hidden flex-shrink-0 border border-white/10">
+                        <img src="${item.imageUrl}" class="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" loading="lazy">
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <p class="text-xs text-gray-300 truncate">${item.prompt}</p>
+                        <p class="text-[10px] text-gray-500 mt-1">${item.style} • ${item.ratio} • ${item.time.toLocaleTimeString()}</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function loadFromHistory(index) {
+            const item = generationHistory[index];
+            document.getElementById('promptInput').value = item.prompt;
+            
+            // Restore style
+            currentStyle = item.style;
+            document.querySelectorAll('.style-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.style === item.style);
+            });
+            
+            // Restore ratio
+            currentRatio = item.ratio;
+            document.querySelectorAll('.ratio-btn').forEach(btn => {
+                const isActive = btn.dataset.ratio === item.ratio;
+                btn.classList.toggle('bg-purple-500/20', isActive);
+                btn.classList.toggle('border-purple-500/50', isActive);
+                btn.classList.toggle('border-white/10', !isActive);
+            });
+            
+            // Show result
+            document.getElementById('emptyState').classList.add('hidden');
+            document.getElementById('loadingState').classList.add('hidden');
+            document.getElementById('resultState').classList.remove('hidden');
+            
+            document.getElementById('resultImage').src = item.imageUrl;
+            document.getElementById('resultPrompt').textContent = item.prompt;
+            document.getElementById('resultStyle').textContent = item.style.toUpperCase();
+        }
+
+        function downloadImage() {
+            const img = document.getElementById('resultImage');
+            if (!img.src) return;
+            
+            fetch(img.src)
+                .then(response => response.blob())
+                .then(blob => {
+                    const url = window.URL.createObjectURL(blob);
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.download = `neural-canvas-${Date.now()}.jpg`;
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    window.URL.revokeObjectURL(url);
+                })
+                .catch(() => {
+                    // Fallback: open in new tab
+                    window.open(img.src, '_blank');
+                });
+        }
+
+        function regenerate() {
+            generateImage();
+        }
+
+        // Keyboard shortcut
+        document.getElementById('promptInput').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && e.ctrlKey && !isGenerating) {
+                generateImage();
+            }
+        });
+
+        // Retry API check on click
+        document.getElementById('apiStatus').addEventListener('click', checkAPIStatus);
+    </script>
+</body>
+</html>
